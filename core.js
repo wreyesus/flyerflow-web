@@ -1,0 +1,44 @@
+const DEPTS=["Grocery","Produce","Dairy","Deli","Otro / revisar"];
+const KINDS=["Precio directo","Multi-buy","BOGO","Cupón","Con tarjeta","Otra regla"];
+const TYPES={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/heic":"heic","image/heif":"heif"};
+const VIEW_TYPES=new Set(["image/jpeg","image/png","image/webp"]);
+const MAX=10*1024*1024, PREVIEW=2.5*1024*1024;
+const json=(v,s=200)=>new Response(JSON.stringify(v),{status:s,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
+class Bad extends Error{constructor(message,status=400){super(message);this.status=status}}
+function owner(req){const id=req.headers.get("oai-authenticated-user-id");if(!id)throw new Bad("Inicia sesión en ChatGPT.",401);return "u/"+encodeURIComponent(id)+"/"}
+function date(s){if(typeof s!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(s))throw new Bad("Fecha no válida.");const d=new Date(s+"T00:00:00Z");if(!Number.isFinite(d.valueOf())||d.toISOString().slice(0,10)!==s)throw new Bad("Fecha no válida.");return s}
+function plus(s,n){const d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
+function pageNo(x){const p=Number(x);if(!Number.isInteger(p)||p<1||p>100)throw new Bad("Página: número de 1 a 100.");return String(p).padStart(3,"0")}
+function text(v,n=200){if(v==null)return "";if(typeof v!=="string")throw new Bad("Campo de texto inválido.");if(v.length>n)throw new Bad("Texto demasiado largo.");return v.trim()}
+function money(v){if(v==null||v==="")return null;const n=Number(v);if(!Number.isFinite(n)||n<0||n>100000)throw new Bad("Precio inválido.");return Math.round(n*100)/100}
+function validImage(a,type){const x=new Uint8Array(a);return(type==="image/jpeg"&&x[0]===255&&x[1]===216&&x[2]===255)||(type==="image/png"&&x[0]===137&&x[1]===80&&x[2]===78&&x[3]===71)||(type==="image/webp"&&String.fromCharCode(...x.slice(0,4))==="RIFF"&&String.fromCharCode(...x.slice(8,12))==="WEBP")||((type==="image/heic"||type==="image/heif")&&String.fromCharCode(...x.slice(4,8))==="ftyp"&&["heic","heix","hevc","hevx","mif1","msf1"].includes(String.fromCharCode(...x.slice(8,12))))}
+function validateRow(x,w,n,end,agent=false){
+ const dept=text(x.department,40),kind=text(x.kind,40),unit=text(x.unit,30);
+ if(!DEPTS.includes(dept)||!KINDS.includes(kind)||!["ea","lb","kg","pack","Sin determinar"].includes(unit))throw new Bad("Departamento, unidad o promoción inválidos.");
+ const name=text(x.name,250);if(!name)throw new Bad("Describe el producto.");
+ const expiry=date(x.end||end);if(expiry<w)throw new Bad("Vigencia invertida.");
+ const candidate=text(x.candidate,60),code=agent?"":text(x.posCode,60);
+ if(code && !/^[0-9A-Za-z._-]+$/.test(code))throw new Bad("Código POS inválido.");
+ const qty=x.quantity===""||x.quantity==null?null:Number(x.quantity);if(qty!=null&&(!Number.isInteger(qty)||qty<1||qty>1000))throw new Bad("Cantidad promocional inválida.");
+ const id=agent?crypto.randomUUID():text(x.id,64)||crypto.randomUUID();if(!/^[0-9a-f-]{36}$/i.test(id))throw new Bad("ID inválido.");
+ const state=agent?"Pendiente":(x.verified===true?"Verificado":"Pendiente");
+ const row={id,week:w,end:expiry,page:Number(n),department:dept,name,variant:text(x.variant,250),unit,kind,price:money(x.price),quantity:qty,total:money(x.total),conditions:text(x.conditions,500),printed:text(x.printed,250),candidate,candidateSource:text(x.candidateSource,500),posCode:code,verified:state==="Verificado",reviewer:agent?"":text(x.reviewer,100),updated:new Date().toISOString()};
+ if(row.verified&&(!row.posCode||!row.reviewer||!row.printed))throw new Bad("Para verificar, registra código POS, revisor y texto original.");
+ return row
+}
+function status(r,rows){if(!r.posCode||!r.verified)return "PENDIENTE CÓDIGO POS";if(rows.filter(x=>x.posCode===r.posCode).length>1)return "DUPLICADO / REVISAR";if(r.kind!=="Precio directo"||r.conditions)return "REGLA PROMO / REVISAR";if(!r.price||r.unit==="Sin determinar"||r.department==="Otro / revisar"||!r.reviewer)return "REVISAR DATOS";return "LISTO PARA REVISIÓN"}
+const enc=new TextEncoder(),escapeXml=(x)=>String(x??"").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+function zip(files){const parts=[],central=[];let off=0;function crc(a){let c=~0;for(const b of a){c^=b;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (~c)>>>0}
+ function le(n,b){const a=new Uint8Array(b);for(let i=0;i<b;i++)a[i]=(n>>>(8*i))&255;return a}const cat=a=>{const x=new Uint8Array(a.reduce((n,b)=>n+b.length,0));let o=0;for(const b of a){x.set(b,o);o+=b.length;}return x};
+ for(const [name,value] of Object.entries(files)){const n=enc.encode(name),d=enc.encode(value),c=crc(d);
+ const h=cat([le(0x04034b50,4),le(20,2),le(0,2),le(0,2),le(0,2),le(0,2),le(c,4),le(d.length,4),le(d.length,4),le(n.length,2),le(0,2),n,d]);parts.push(h);
+ central.push(cat([le(0x02014b50,4),le(20,2),le(20,2),le(0,2),le(0,2),le(0,2),le(0,2),le(c,4),le(d.length,4),le(d.length,4),le(n.length,2),le(0,2),le(0,2),le(0,2),le(0,2),le(0,4),le(off,4),n]));off+=h.length;}
+ const cd=cat(central),end=cat([le(0x06054b50,4),le(0,2),le(0,2),le(central.length,2),le(central.length,2),le(cd.length,4),le(off,4),le(0,2)]);return cat([...parts,cd,end]);
+}
+function xlsx(rows){const data=[["Departamento","Código POS confirmado","Nombre del producto","Precio especial USD","Vence","Marca / variante / tamaño","Unidad","Tipo oferta","Cantidad promo","Total promo USD","Condiciones","Texto impreso","Página","UPC/PLU candidato","Fuente candidato","Estado","Revisor"]];
+ for(const r of rows)data.push([r.department,r.posCode,r.name,r.price,r.end,r.variant,r.unit,r.kind,r.quantity,r.total,r.conditions,r.printed,r.page,r.candidate,r.candidateSource,status(r,rows),r.reviewer]);
+ const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships',pr='http://schemas.openxmlformats.org/package/2006/relationships';
+ function cell(v,i,j){const ref=String.fromCharCode(65+j)+(i+1),style=i===0?' s="1"':"";if(v===null||v===undefined||v==="")return '<c r="'+ref+'"'+style+'/>';if(typeof v==="number")return '<c r="'+ref+'"'+style+'><v>'+v+'</v></c>';return '<c r="'+ref+'"'+style+' t="inlineStr"><is><t xml:space="preserve">'+escapeXml(v)+'</t></is></c>'}
+ const sheet='<?xml version="1.0"?><worksheet xmlns="'+ns+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="2" width="23" customWidth="1"/><col min="3" max="3" width="40" customWidth="1"/><col min="4" max="17" width="22" customWidth="1"/></cols><sheetData>'+data.map((row,i)=>'<row r="'+(i+1)+'">'+row.map((v,j)=>cell(v,i,j)).join("")+'</row>').join("")+'</sheetData><autoFilter ref="A1:Q'+data.length+'"/></worksheet>';
+ return zip({"[Content_Types].xml":'<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',"_rels/.rels":'<Relationships xmlns="'+pr+'"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>',"xl/workbook.xml":'<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><sheets><sheet name="Especiales - revisión" sheetId="1" r:id="rId1"/></sheets></workbook>',"xl/_rels/workbook.xml.rels":'<Relationships xmlns="'+pr+'"><Relationship Id="rId1" Type="'+rel+'/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>',"xl/styles.xml":'<styleSheet xmlns="'+ns+'"><fonts count="2"><font/><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF163D36"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',"xl/worksheets/sheet1.xml":sheet})
+}
