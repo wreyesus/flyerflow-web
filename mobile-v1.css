@@ -1,0 +1,47 @@
+/* Responsive, touchscreen-friendly layout; preserve desktop tables and labels. */
+.upload-pickers{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.file-pick{min-height:56px;white-space:normal;line-height:1.25}
+.gallery-pick{background:#fff;color:var(--green);border:1px solid var(--green)}
+.photo-queue{list-style:none;padding:0;margin:10px 0;text-align:left}
+.photo-queue li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line);min-width:0}
+.photo-queue .queue-name{min-width:0;overflow-wrap:anywhere;font-size:13px;flex:1}
+.photo-queue .queue-actions{display:flex;gap:3px;flex-wrap:wrap}
+.photo-queue .queue-actions button{min-width:44px;min-height:44px;padding:6px;font-size:13px}
+.photo-queue .queue-actions button:disabled{opacity:.35}
+#picked{overflow-wrap:anywhere}.card-head>div{min-width:0}
+.scroll{min-width:0;max-width:100%;-webkit-overflow-scrolling:touch}
+@media(max-width:900px){
+ .header{flex-wrap:wrap}.session-actions{max-width:100%}.brand{min-width:0}
+ .wrap,.card,.grid,.preview,.cards{min-width:0}
+ .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .stat{overflow-wrap:anywhere}
+ .nav button,.actions button,.actions a,.lang-switch button,.login-shell .lang-switch button{min-height:44px}
+ .field input,.field select,.field textarea,.toolbar input,.toolbar select,.history-filters input,.history-filters select,.ocr-fields input,.ocr-fields select{font-size:16px;min-height:44px}
+ .card-head{flex-wrap:wrap;align-items:flex-start}
+ .card-head>.actions{margin-top:0}
+ dialog{max-width:calc(100vw - 20px);max-height:90vh;max-height:90dvh}
+ #ocrDialog{max-height:92vh;max-height:92dvh}
+ .page-card img{object-fit:contain}
+ .history-row{flex-wrap:wrap}
+ .export-bar .button{white-space:normal}
+}
+@media(min-width:600px) and (max-width:900px){.upload-pickers{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:500px){
+ .wrap{padding:14px 10px 36px}.header{padding:12px 10px}
+ .session-actions{width:100%;justify-content:flex-start}
+ .session-actions small{max-width:none;flex:1;min-width:0}
+ .stat{padding:10px}.stat strong{font-size:1.55rem}
+ .cards{gap:7px}.card{padding:12px}
+ .nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.nav button{white-space:normal;padding:7px;min-width:0}
+ .cols2,.formgrid,.ocr-fields{grid-template-columns:minmax(0,1fr)}
+ .toolbar>*{width:100%;max-width:100%;min-width:0}
+ .card-head>a.button,.card-head>button,.card-head>.actions{max-width:100%}
+ .page-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .page-card .meta{padding:8px}.page-card .actions button{flex:1;min-width:0;min-height:44px}
+ .history-filters{grid-template-columns:minmax(0,1fr)}
+ .ocr-crop{position:static}.ocr-crop canvas{max-height:220px}
+ .ocr-footer{position:static}.ocr-proposal{padding:8px}
+ .photo-queue li{flex-wrap:wrap}.photo-queue .queue-actions{justify-content:flex-end}
+ .login-shell{max-width:calc(100% - 24px);margin:18px auto;padding:18px}
+}
+@media(max-width:350px){.page-list{grid-template-columns:minmax(0,1fr)}.top h1{font-size:1.8rem}}
